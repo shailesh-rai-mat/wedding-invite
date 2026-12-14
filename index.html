@@ -405,6 +405,8 @@
   @keyframes chevL{ 0%,100%{ opacity:.3; transform:translateX(0);} 50%{ opacity:1; transform:translateX(-3px);} }
   @keyframes chevR{ 0%,100%{ opacity:1; transform:translateX(3px);} 50%{ opacity:.3; transform:translateX(0);} }
   .card-peek{ animation:cardPeek 1.1s ease-in-out 1; }
+  /* Sideways swipes on the event card change events; only vertical drags may scroll the page. */
+  #ceremonyCard{ touch-action:pan-y; }
   @keyframes cardPeek{ 0%,100%{ transform:translateX(0);} 30%{ transform:translateX(-16px);} 65%{ transform:translateX(8px);} }
 
   @media (max-width:767px){
@@ -1147,14 +1149,22 @@
     }, { passive: false, capture: true });
 
     var touchStartY = null;
+    var touchStartX = null;
+    var touchAxis = null;
     document.addEventListener('touchstart', function (e) {
-      if (sectionInView) touchStartY = e.touches[0].clientY;
+      if (!sectionInView) return;
+      touchStartY = e.touches[0].clientY;
+      touchStartX = e.touches[0].clientX;
+      touchAxis = null;
     }, { passive: true, capture: true });
 
     document.addEventListener('touchmove', function (e) {
       if (!sectionInView || gestureLocked || touchStartY === null) return;
       var dy = touchStartY - e.touches[0].clientY;
-      if (Math.abs(dy) < 28) return;
+      var dx = e.touches[0].clientX - touchStartX;
+      // Lock the gesture to its dominant axis so a sideways swipe that drifts vertically never changes event.
+      if (!touchAxis && Math.max(Math.abs(dx), Math.abs(dy)) > 10) touchAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (touchAxis !== 'y' || Math.abs(dy) < 28) return;
       var down = dy > 0;
       if (down && current < events.length - 1) {
         e.preventDefault(); goNext(); lockGestureBriefly(); touchStartY = e.touches[0].clientY;
@@ -1172,12 +1182,17 @@
     });
 
     var cardTouchStartX = null;
+    var cardTouchStartY = null;
     if (cardEl) {
-      cardEl.addEventListener('touchstart', function (e) { cardTouchStartX = e.touches[0].clientX; }, { passive: true });
+      cardEl.addEventListener('touchstart', function (e) {
+        cardTouchStartX = e.touches[0].clientX;
+        cardTouchStartY = e.touches[0].clientY;
+      }, { passive: true });
       cardEl.addEventListener('touchend', function (e) {
         if (cardTouchStartX === null) return;
         var dx = e.changedTouches[0].clientX - cardTouchStartX;
-        if (Math.abs(dx) > 40) { if (dx < 0) goNext(); else goPrev(); }
+        var dy = e.changedTouches[0].clientY - cardTouchStartY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { if (dx < 0) goNext(); else goPrev(); }
         cardTouchStartX = null;
       }, { passive: true });
     }
